@@ -2,12 +2,12 @@
 
 ## Introduction
 
-This project provides a **minimalist, dependency-free Neovim configuration** for systems programming (C/C++, Zig, Rust).
+This project provides a **minimalist, dependency-free Neovim configuration** for systems programming (C/C++, Zig, Rust), theorem proving (Lean 4), and scripting (Python).
 
-Unlike modern "batteries-included" distributions, this setup **rejects package managers** (like lazy.nvim or packer) in favor of **Git Submodules** and native `runtimepath` management. It is designed to give the user full control over the editor environment.
+Unlike modern "batteries-included" distributions, this setup **rejects package managers** (like lazy.nvim, packer, or mason) in favor of **Git Submodules** and native `runtimepath` / `vim.lsp.start` management. It is designed to give the user full control over the editor environment with zero third-party language server wrappers.
 
-> ⚠️ **Toolchain Requirement**
-> This configuration is strictly optimized for the **LLVM Ecosystem**.
+> ⚠️ **Toolchain Requirement (Systems Programming)**
+> C/C++ development in this configuration is strictly optimized for the **LLVM Ecosystem**.
 > It enforces `clang` for building and `lldb` for debugging to ensure 100% compatibility with `clangd`.
 
 ---
@@ -16,11 +16,15 @@ Unlike modern "batteries-included" distributions, this setup **rejects package m
 
 - **OS**: Linux / macOS
 - **Editor**: Neovim 0.11.0+
-- **Toolchain**: LLVM (`clang`, `clang++`, `lldb`)
+- **Toolchains & Runtimes**:
+  - **C/C++**: LLVM (`clang`, `clang++`, `lldb`)
+  - **Rust / Zig**: `rust-analyzer`, `zls`
+  - **Lean 4**: `elan` / `lake` (provides built-in `lake serve` LSP & semantic tokens)
+  - **Python**: Standard `python3` (Zero external packages; uses built-in `python3complete` & `pdb`)
 - **System Utilities**:
   - `git`, `curl`, `tar`, `unzip` (Required for installation script)
   - `treesitter-cli` (Required for syntax parser compilation)
-- **Build System**: CMake or Makefiles(with compilation-database generator like bear for indexing.)
+- **Build System (C/C++)**: CMake or Makefiles (with compilation-database generator like `bear` for indexing)
 
 ---
 
@@ -30,10 +34,9 @@ Workflow:
 
 1. Clone the repository to the config directory
 2. Initialize Git submodules (plugins)
-3. Run `sh install_codelldb.sh`.
-4. Configure the project using Clang
-5. Generate `compile_commands.json`
-6. Develop with full LSP & DAP support
+3. Run `sh install_codelldb.sh`
+4. Configure project toolchains (`compile_commands.json` for C/C++, `lake build` for Lean 4)
+5. Develop with native LSP, Semantic Highlighting & DAP/PDB support
 
 ---
 
@@ -52,34 +55,28 @@ git clone https://github.com/UsQuake/neovim_is_all_you_need ~/.config/nvim
 cd ~/.config/nvim
 git submodule update --init --recursive
 
-# 4. Install CodeLLDB Adapter (No sudo required)
+# Install CodeLLDB Adapter (No sudo required)
 sh install_codelldb.sh
 ```
 
 ---
 
-## 2. The Toolchain Philosophy (Why LLVM?)
+## 2. The Toolchain Philosophy
 
-This setup intentionally avoids mixing GCC with `clangd`.
-
-### The Problem: GCC + Clangd
-Using `clangd` (LSP) while building with GCC often leads to:
-1.  **Header Parsing Errors**: `clangd` fails to understand GCC-specific system header paths.
-2.  **Flag Mismatches**: GCC flags that are invalid in Clang cause false-positive diagnostics.
-3.  **Broken Intellisense**: The editor shows errors even if the code compiles fine.
-
-### The Solution: "Build with Clang, Debug with LLDB"
-By forcing the build pipeline to use Clang, the `compile_commands.json` becomes native to the LSP server.
-- **LSP**: `clangd` reads flags intended for `clang`, ensuring 100% accurate diagnostics.
+### Systems Programming: "Build with Clang, Debug with LLDB"
+This setup intentionally avoids mixing GCC with `clangd` (which causes header parsing errors, flag mismatches, and broken intellisense).
+- **LSP**: `clangd` reads flags intended for `clang` via `compile_commands.json`, ensuring 100% accurate diagnostics.
 - **Debugger**: Binaries built with Clang contain DWARF info best understood by `lldb`. This config uses `nvim-dap` configured for `codelldb`/`lldb`.
+
+### Theorem Proving & Scripting: Native & Zero-Dependency
+- **Lean 4**: Connects directly to Lean's built-in language server (`lake serve`) via native `vim.lsp.start`—no external Lean plugins or `nvim-lspconfig` required. Compiler-level semantic tokens handle syntax highlighting automatically.
+- **Python**: Rejects third-party LSPs (`pyright`, etc.) and virtual environment wrappers. Relies purely on Treesitter highlighting, built-in omni-completion (`python3complete#Complete`), and standard library debugging (`breakpoint()` + `python3 -m pdb`).
 
 ---
 
 ## 3. Project Configuration
 
-To make this setup work, you **must** generate the compilation database using Clang.
-
-### CMake Example
+### C/C++: CMake Example
 Do not use `gcc`. Explicitly set the compilers to `clang` and `clang++`.
 
 ```bash
@@ -93,7 +90,7 @@ cmake -S . -B build \
 ln -sf build/compile_commands.json .
 ```
 
-### Option B: Makefile (via Bear)
+### C/C++: Makefile (via Bear)
 If you use raw `Makefiles`, use [Bear](https://github.com/rizsotto/Bear) to intercept build commands.
 
 ```bash
@@ -105,6 +102,20 @@ make clean
 bear -- make
 ```
 
+### Lean 4: Lake Project
+Ensure your project contains a `lean-toolchain` and `lakefile.toml` (or `lakefile.lean`). Run an initial build so `lake serve` can resolve dependencies and emit semantic tokens cleanly.
+
+```bash
+lake build
+```
+
+### Python: Native Execution & Debugging
+No project configuration file is needed.
+- Place `breakpoint()` anywhere in your Python script.
+- Run (`<leader>r`) or launch interactive `pdb` (`<leader>d`) directly in a split terminal.
+
+---
+
 ## Directory Structure
 
 Plugins are located in the native Neovim pack directory, loaded automatically on startup.
@@ -112,13 +123,15 @@ Plugins are located in the native Neovim pack directory, loaded automatically on
 ```text
 ~/.config/nvim/
 ├── init.lua
-├── install_codelldb.sh  # Downloader script
-├── codelldb/            # (Generated) Debugger binary (Ignored by Git)
+├── install_codelldb.sh      # Downloader script
+├── codelldb/                # (Generated) Debugger binary (Ignored by Git)
+├── ftplugin/
+│   └── python.lua           # Native Python settings, omni-complete & pdb mappings
 ├── lua/
 │   ├── appearance.lua       # UI & Colorscheme settings
 │   ├── dap_setup.lua        # Debug Adapter (CodeLLDB) setup
 │   ├── keymaps.lua          # Global keymappings
-│   ├── lsp_setup.lua        # LSP (Clangd) configuration
+│   ├── lsp_setup.lua        # Native LSP (clangd, rust-analyzer, zls, leanls)
 │   └── treesitter_setup.lua # Syntax highlighting & parsing
 └── pack/plugins/start/
     ├── nvim-treesitter
@@ -127,6 +140,8 @@ Plugins are located in the native Neovim pack directory, loaded automatically on
     ├── nvim-nio
     └── nvim-dap-virtual-text
 ```
+
+---
 
 ## References
 
@@ -138,3 +153,5 @@ Plugins are located in the native Neovim pack directory, loaded automatically on
   https://github.com/rizsotto/Bear
 - Microsoft Debug Adapter Protocol
   https://microsoft.github.io/debug-adapter-protocol/
+- Lean 4 Toolchain (`elan` / `lake`)
+  https://github.com/leanprover/elan
