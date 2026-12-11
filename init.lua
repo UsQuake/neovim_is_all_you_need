@@ -15,4 +15,5 @@ require('keymaps')
 require("appearance")
 require("lsp_setup")
 require("dap_setup")
+require("lean_setup")
 

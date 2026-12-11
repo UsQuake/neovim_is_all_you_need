@@ -1,3 +1,6 @@
+
+vim.filetype.add({ extension = { lean = "lean" } })
+
 local on_attach = function(client, bufnr)
   vim.api.nvim_buf_set_option(bufnr, 'omnifunc', 'v:lua.vim.lsp.omnifunc')
 
@@ -105,5 +108,12 @@ vim.api.nvim_create_autocmd('FileType', {
     pattern = { "zig" },
     callback = function()
         start_lsp("zls")
+    end,
+})
+
+vim.api.nvim_create_autocmd('FileType', {
+    pattern = { "lean" },
+    callback = function()
+        start_lsp("leanls")
     end,
 })
